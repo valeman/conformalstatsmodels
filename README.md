@@ -39,11 +39,31 @@ Within `pyconformal`, change the import to `import pyconformal.statsmodels.api a
 | Linear regression & diagnostics | `OLS`, `WLS`, `GLS` | `nonrobust`, `HC0`–`HC3`, `cluster` (CR1), `HAC` (Newey–West), `f_test`, `wald_test`, `get_influence`, split-conformal intervals |
 | Generalized linear models | `GLM`, `Logit`, `Probit`, `Poisson` | Gaussian, Binomial, Poisson, Gamma, fixed-dispersion NB2; `offset` & `exposure`; binary `predict_set` and support-respecting count/positive intervals |
 | Overdispersed & zero-inflated counts | `NegativeBinomial`, `ZeroInflatedPoisson` | Analytical Newton–Raphson MLE (estimates NB2 dispersion `alpha` or ZIP inflation logit), `offset` & `exposure`, integer conformal intervals |
-| Multinomial classification | `MNLogit` | Exact block-Hessian Newton–Raphson (`(p, K-1)` layout) and split-conformal LAC multi-class `predict_set` |
+| Multinomial & ordinal choice | `MNLogit`, `OrderedModel` | Exact block-Hessian Newton–Raphson (`MNLogit`) and cumulative-link logit/probit (`OrderedModel`) with split-conformal LAC and contiguous ordinal prediction sets |
+| Survival & censored regression | `CoxPH` (`PHReg`), `Tobit` | $O(n \log n + np^2)$ Breslow/Efron partial likelihood + IPCW conformal survival lower bounds; globally concave Olsen-reparameterized Tobit with boundary-respecting conformal intervals |
 | Robust & quantile regression | `RLM`, `QuantReg` | Huber M-estimator (Cholesky/QR IRLS) and Portnoy–Koenker Frisch–Newton interior-point quantile solver with dual optimality certification |
+| Hierarchical & longitudinal | `MixedLM`, `GEE` | Woodbury-profiled REML/ML random-intercept & random-slope models with BLUPs and cluster-level conformal calibration; Liang–Zeger GEE (`Independence`, `Exchangeable`, `Autoregressive`) |
 | Panel & causal econometrics | `PanelOLS`, `EventStudyDiD` | One-way & two-way fixed effects (balanced/unbalanced) with entity-clustered CR1 SEs; staggered Sun–Abraham IW & TWFE event study with pre-trend F-test |
+| Time-series econometrics | `VAR`, `GARCH`, `adfuller`, `kpss` | Multivariate `VAR(p)` with lag IC selection, IRF, FEVD, Granger causality, and marginal/ellipsoidal conformal forecast bands; `GARCH(p, q)` with volatility-scaled conformal return intervals; ADF & KPSS tests |
 | High-dimensional & regularized | `ConformalOLS`, `ConformalRidge`, `ConformalLasso`, `ConformalElasticNet` | Finite-sample distribution-free coefficient inference and conformal prediction intervals (`p > n` supported) |
 | Forecasting | `sm.tsa` | `ConformalAutoARIMA`, `ConformalAutoETS`, `ConformalAutoTheta`, `ConformalAutoForecast`, `CSP`, `CSPPlus`, `CSPUltra` |
+
+### Mixed-effects & cluster-level conformal calibration
+
+```python
+import numpy as np
+import conformalstatsmodels.api as sm
+
+rng = np.random.default_rng(42)
+groups = np.repeat(np.arange(45), 6)
+X = sm.add_constant(rng.normal(size=(270, 2)))
+y = X @ [1.0, 2.0, -0.5] + rng.normal(scale=1.2, size=45)[groups] + rng.normal(scale=0.6, size=270)
+
+fit = sm.MixedLM(y[groups < 30], X[groups < 30], groups=groups[groups < 30]).fit(reml=True)
+cal = fit.calibrate(X[(groups >= 30) & (groups < 40)], y[(groups >= 30) & (groups < 40)],
+                    groups=groups[(groups >= 30) & (groups < 40)], level="cluster")
+intervals = cal.predict_interval(X[groups >= 40], alpha=0.10)
+```
 
 ### Panel fixed effects & staggered DiD
 
@@ -96,10 +116,10 @@ print(result.ci[:2])
 
 ## Statistical scope
 
-- Fit the model and choose tuning parameters and scores before calibration. Use disjoint training, calibration, and evaluation observations.
+- Fit the model and choose tuning parameters and scores before calibration. Use disjoint training, calibration, and evaluation observations (or disjoint clusters for `MixedLM(level="cluster")`).
 - With exchangeable calibration and future scores given training, split conformal intervals and prediction sets achieve finite-sample marginal coverage at least `1 - alpha`. At rank `ceil((n_cal + 1) * (1 - alpha)) > n_cal` the threshold is infinite.
-- `score="pearson"` scales residuals by the fitted standard deviation function. Count (`Poisson`, `NegativeBinomial`, `ZeroInflatedPoisson`) and `Gamma` intervals respect response support.
-- Classical coefficient intervals (`conf_int`, `f_test`, `wald_test`) rely on standard linear/asymptotic assumptions (`HC0`–`HC3`, `cluster`, `HAC`), which are separate from held-out conformal prediction guarantees.
+- `score="pearson"` scales residuals by the fitted standard deviation function. Count (`Poisson`, `NegativeBinomial`, `ZeroInflatedPoisson`), `Gamma`, and `Tobit` intervals respect response support. `CoxPH.calibrate()` uses IPCW-weighted split conformal scores under conditional independent censoring.
+- Classical coefficient intervals (`conf_int`, `f_test`, `wald_test`) rely on standard linear/asymptotic assumptions (`HC0`–`HC3`, `cluster`, `HAC`, Liang–Zeger sandwich, Bollerslev–Wooldridge QML), which are separate from held-out conformal prediction guarantees.
 
 ## Validation
 

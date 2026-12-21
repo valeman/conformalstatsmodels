@@ -14,6 +14,7 @@ REGRESSION = ("ConformalOLS", "ConformalRidge", "ConformalLasso", "ConformalElas
 NATIVE = ("OLS", "WLS", "GLS", "GLM", "Logit", "Probit", "Poisson", "NegativeBinomial", "ZeroInflatedPoisson", "MNLogit")
 SHARED = (
     "__init__", "_common", "_results", "families", "linear", "glm", "panel",
+    "mixed", "ts_econ", "discrete_extra",
     "api", "tsa", "formula/__init__", "formula/api", "robust",
 )
 FORECAST = ("auto", "ets", "univariate", "_quantile", "_tracker_kernel", "intermittent", "mstl", "csp")
@@ -52,7 +53,7 @@ for directory, source, target, modules in [
 for mod in SHARED:
     data = (SRC / (mod + ".py")).read_text()
     if mod == "__init__":
-        data = data.replace('__version__ = "0.1.0"\n', "")
+        data = data.replace('__version__ = "0.2.0"\n', "")
     sync(PC / "statsmodels" / (mod + ".py"), data)
 
 for path in [PC / (mod + ".py") for mod in FORECAST] + list((PC / "_csp_engines").glob("*.py")):
