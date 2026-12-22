@@ -180,20 +180,59 @@ if _HAS_NUMBA:
         nq = len(qs)
         out = np.empty((H, nq), dtype=np.float64)
         w_rec = np.empty(n_rows, dtype=np.float64)
+        tot = 0.0
         for i in range(n_rows):
-            w_rec[i] = rho_center ** float(n_rows - 1 - i)
+            wi = rho_center ** float(n_rows - 1 - i)
+            w_rec[i] = wi
+            tot += wi
+        w_unw_arr = np.empty(nq, dtype=np.float64)
+        for qi in range(nq):
+            tau = qs[qi]
+            tail_fac = 0.25 / max(tau * (1.0 - tau), 0.005)
+            wu = (tail_blend * (tail_fac - 1.0)) / (10.0 + tail_blend * (tail_fac - 1.0))
+            w_unw_arr[qi] = min(0.95, max(0.0, wu))
         col = np.empty(n_rows, dtype=np.float64)
+        s_v = np.empty(n_rows, dtype=np.float64)
+        cdf = np.empty(n_rows, dtype=np.float64)
+        inv_tot = 1.0 / tot if tot > 1e-12 else 0.0
         for k in range(H):
             for i in range(n_rows):
                 col[i] = mat[i, k]
-            q_unw = _vec_quantiles_nb(col, qs)
-            q_rec = _weighted_quantiles_nb(col, w_rec, qs)
+            idx = np.argsort(col)
+            acc = 0.0
+            for i in range(n_rows):
+                j = idx[i]
+                s_v[i] = col[j]
+                if inv_tot > 0.0:
+                    acc += w_rec[j] * inv_tot
+                    cdf[i] = acc
             for qi in range(nq):
                 tau = qs[qi]
-                tail_fac = 0.25 / max(tau * (1.0 - tau), 0.005)
-                w_unw = (tail_blend * (tail_fac - 1.0)) / (10.0 + tail_blend * (tail_fac - 1.0))
-                w_unw = min(0.95, max(0.0, w_unw))
-                out[k, qi] = w_unw * q_unw[qi] + (1.0 - w_unw) * q_rec[qi]
+                pos = tau * (n_rows - 1)
+                lo_u = int(pos)
+                hi_u = lo_u + 1 if lo_u + 1 < n_rows else lo_u
+                frac_u = pos - lo_u
+                q_u = s_v[lo_u] * (1.0 - frac_u) + s_v[hi_u] * frac_u
+                if inv_tot <= 0.0:
+                    q_r = q_u
+                elif tau <= cdf[0]:
+                    q_r = s_v[0]
+                elif tau >= cdf[n_rows - 1]:
+                    q_r = s_v[n_rows - 1]
+                else:
+                    lo = 0
+                    hi = n_rows - 1
+                    while lo + 1 < hi:
+                        mid = (lo + hi) // 2
+                        if cdf[mid] < tau:
+                            lo = mid
+                        else:
+                            hi = mid
+                    denom = max(cdf[hi] - cdf[lo], 1e-12)
+                    frac = (tau - cdf[lo]) / denom
+                    q_r = s_v[lo] * (1.0 - frac) + s_v[hi] * frac
+                wu = w_unw_arr[qi]
+                out[k, qi] = wu * q_u + (1.0 - wu) * q_r
         return out
 
 else:
