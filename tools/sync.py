@@ -14,6 +14,7 @@ REGRESSION = ("ConformalOLS", "ConformalRidge", "ConformalLasso", "ConformalElas
 NATIVE = ("OLS", "WLS", "GLS", "GLM", "Logit", "Probit", "Poisson", "NegativeBinomial", "ZeroInflatedPoisson", "MNLogit")
 SHARED = (
     "__init__", "_common", "_results", "families", "linear", "glm", "panel",
+    "diagnostics", "iv",
     "mixed", "ts_econ", "discrete_extra",
     "api", "tsa", "formula/__init__", "formula/api", "robust",
 )
